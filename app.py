@@ -31,16 +31,16 @@ st.subheader("基於自訂「除息後低檔撈底 ＆ 多天高檔鈍化抱緊�
 SUPABASE_URL = os.environ.get("SUPABASE_URL", "https://wgqwszdmvwfanrsghtcn.supabase.co")
 
 if "SUPABASE_KEY" in st.secrets:
-SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
+    SUPABASE_KEY = st.secrets["SUPABASE_KEY"]
 else:
-SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
+    SUPABASE_KEY = os.environ.get("SUPABASE_KEY")
 if not SUPABASE_KEY:
-st.error("尚未設定 SUPABASE_KEY，請在 Streamlit secrets 或環境變數設定後再使用。")
-st.stop()
+    st.error("尚未設定 SUPABASE_KEY，請在 Streamlit secrets 或環境變數設定後再使用。")
+    st.stop()
 
 @st.cache_resource
 def init_supabase():
-return create_client(SUPABASE_URL, SUPABASE_KEY)
+    return create_client(SUPABASE_URL, SUPABASE_KEY)
 
 supabase: Client = init_supabase()
 
@@ -50,22 +50,22 @@ supabase: Client = init_supabase()
 # 策略參數（STRATEGY_GENES / get_strategy_params）已搬到 src/strategy.py，
 # 歷史資料抓取與 KD 計算（get_etf_data）已搬到 src/data.py，邏輯不變。
 def load_watchlist_from_supabase():
-"""從 Supabase 雲端資料庫動態載入使用者自訂的精選股清單"""
-try:
-response = supabase.table("user_watchlist").select("*").execute()
-if response.data:
-# 將資料轉換回字典格式 {"00919.TW": "群益台灣精選高息 (季配)"}
-return {row['ticker']: row['display_name'] for row in response.data}
-except Exception as e:
-st.sidebar.error(f"⚠️ 讀取雲端追蹤清單失敗，已啟用本地備用方案。原因: {e}")
+    """從 Supabase 雲端資料庫動態載入使用者自訂的精選股清單"""
+    try:
+        response = supabase.table("user_watchlist").select("*").execute()
+        if response.data:
+            # 將資料轉換回字典格式 {"00919.TW": "群益台灣精選高息 (季配)"}
+            return {row['ticker']: row['display_name'] for row in response.data}
+    except Exception as e:
+        st.sidebar.error(f"⚠️ 讀取雲端追蹤清單失敗，已啟用本地備用方案。原因: {e}")
 
-# 💡 備用底稿：若資料庫連線異常，提供預設四大天王防護
-return {
-"00929.TW": "復華台灣科技優息 (月配)",
-"00919.TW": "群益台灣精選高息 (季配)",
-"0056.TW": "元大高股息 (季配)",
-"00878.TW": "國泰永續高股息 (季配)"
-}
+    # 💡 備用底稿：若資料庫連線異常，提供預設四大天王防護
+    return {
+        "00929.TW": "復華台灣科技優息 (月配)",
+        "00919.TW": "群益台灣精選高息 (季配)",
+        "0056.TW": "元大高股息 (季配)",
+        "00878.TW": "國泰永續高股息 (季配)"
+    }
 
 # 🚀 讓精選清單直接與雲端連動！
 FEATURED_LIST = load_watchlist_from_supabase()
@@ -74,57 +74,57 @@ FEATURED_LIST = load_watchlist_from_supabase()
 # 📡 5. 背景雲端雷達掃描邏輯 (隨使用者追蹤清單動態調整)
 # ==========================================
 def scan_and_save_signals():
-radar_data = []
-today_str = datetime.date.today().strftime('%Y-%m-%d')
+    radar_data = []
+    today_str = datetime.date.today().strftime('%Y-%m-%d')
 
-# 🎯 核心亮點：雷達掃描不再寫死，而是根據使用者當下加了哪些精選股，就自動去算哪些！
-for ticker, name in FEATURED_LIST.items():
-params = get_strategy_params(ticker)
-buy_threshold = params["buy_kd"]
-hold_days = params["hold_days"]
+    # 🎯 核心亮點：雷達掃描不再寫死，而是根據使用者當下加了哪些精選股，就自動去算哪些！
+    for ticker, name in FEATURED_LIST.items():
+        params = get_strategy_params(ticker)
+        buy_threshold = params["buy_kd"]
+        hold_days = params["hold_days"]
 
-try:
-response = supabase.table("etf_signals").select("*").eq("ticker", ticker).eq("update_date", today_str).execute()
-if response.data:
-data = response.data[0]
-radar_data.append({"ticker": ticker, "price": float(data['price']), "k": float(data['k_value']), "d": float(data['d_value']), "status": data['signal_status']})
-continue
-except Exception as exc:
-logger.exception("讀取今日訊號失敗：%s", exc)
+        try:
+            response = supabase.table("etf_signals").select("*").eq("ticker", ticker).eq("update_date", today_str).execute()
+            if response.data:
+                data = response.data[0]
+                radar_data.append({"ticker": ticker, "price": float(data['price']), "k": float(data['k_value']), "d": float(data['d_value']), "status": data['signal_status']})
+                continue
+        except Exception as exc:
+            logger.exception("讀取今日訊號失敗：%s", exc)
 
-df_scan = get_etf_data(ticker)
-if df_scan is not None:
-latest = df_scan.iloc[-1]
-prev = df_scan.iloc[-2]
-div_days = 999
-for i in range(len(df_scan)-1, -1, -1):
-if df_scan['Dividends'].iloc[i] > 0:
-div_days = len(df_scan) - 1 - i
-break
+        df_scan = get_etf_data(ticker)
+        if df_scan is not None:
+            latest = df_scan.iloc[-1]
+            prev = df_scan.iloc[-2]
+            div_days = 999
+            for i in range(len(df_scan)-1, -1, -1):
+                if df_scan['Dividends'].iloc[i] > 0:
+                    div_days = len(df_scan) - 1 - i
+                    break
 
-status_text = "⚪ 觀望中"
-if div_days <= 20:
-low_z = False
-for j in range(max(0, len(df_scan)-5), len(df_scan)):
-if df_scan['K'].iloc[j] < buy_threshold and df_scan['D'].iloc[j] < buy_threshold:
-low_z = True
-if low_z and latest['K'] > latest['D'] and prev['K'] <= prev['D']:
-status_text = f"🟢 ⚡ 買入訊號觸發(破{buy_threshold}金叉)"
+            status_text = "⚪ 觀望中"
+            if div_days <= 20:
+                low_z = False
+                for j in range(max(0, len(df_scan)-5), len(df_scan)):
+                    if df_scan['K'].iloc[j] < buy_threshold and df_scan['D'].iloc[j] < buy_threshold:
+                        low_z = True
+                if low_z and latest['K'] > latest['D'] and prev['K'] <= prev['D']:
+                    status_text = f"🟢 ⚡ 買入訊號觸發(破{buy_threshold}金叉)"
 
-if len(df_scan) >= (hold_days + 1):
-k_w = df_scan['K'].iloc[-(hold_days+1):-1]
-d_w = df_scan['D'].iloc[-(hold_days+1):-1]
-if (k_w > 82).all() and (d_w > 82).all():
-if latest['K'] < 82: status_text = f"🔴 🛑 賣出訊號觸發({hold_days}天鈍化結束)"
-elif (df_scan['K'].iloc[-hold_days:] > 82).all(): status_text = f"🔥 高檔狂飆抱緊({hold_days}天鈍化中)"
+            if len(df_scan) >= (hold_days + 1):
+                k_w = df_scan['K'].iloc[-(hold_days+1):-1]
+                d_w = df_scan['D'].iloc[-(hold_days+1):-1]
+                if (k_w > 82).all() and (d_w > 82).all():
+                    if latest['K'] < 82: status_text = f"🔴 🛑 賣出訊號觸發({hold_days}天鈍化結束)"
+                elif (df_scan['K'].iloc[-hold_days:] > 82).all(): status_text = f"🔥 高檔狂飆抱緊({hold_days}天鈍化中)"
 
-try:
-insert_data = {"ticker": ticker, "price": float(latest['Close']), "k_value": float(latest['K']), "d_value": float(latest['D']), "signal_status": status_text, "update_date": today_str}
-supabase.table("etf_signals").insert(insert_data).execute()
-except Exception as exc:
-logger.exception("寫入今日訊號失敗：%s", exc)
-radar_data.append({"ticker": ticker, "price": float(latest['Close']), "k": float(latest['K']), "d": float(latest['D']), "status": status_text})
-return radar_data
+            try:
+                insert_data = {"ticker": ticker, "price": float(latest['Close']), "k_value": float(latest['K']), "d_value": float(latest['D']), "signal_status": status_text, "update_date": today_str}
+                supabase.table("etf_signals").insert(insert_data).execute()
+            except Exception as exc:
+                logger.exception("寫入今日訊號失敗：%s", exc)
+            radar_data.append({"ticker": ticker, "price": float(latest['Close']), "k": float(latest['K']), "d": float(latest['D']), "status": status_text})
+    return radar_data
 
 # ==========================================
 # 📊 6. 核心回測引擎 (💯 自適應完全體)
@@ -315,11 +315,16 @@ st.markdown("### 📊 策略回測核心報告")
 kpi_col1, kpi_col2, kpi_col3 = st.columns(3)
 kpi_col4, kpi_col5 = st.columns(2)
 
-with kpi_col1: st.metric(label="💰 策略總報酬率", value=f"{res['total_return']:+.2f}%")
-with kpi_col2: st.metric(label="📊 總交易次數", value=f"{res['total_trades']} 次")
-with kpi_col3: st.metric(label="🎯 策略總勝率", value=f"{res['win_rate']:.1f}%")
-with kpi_col4: st.success(f"🟢 平均每次賺取：{res['avg_earn']:+.2f}%")
-with kpi_col5: st.error(f"🔴 平均每次虧損：{res['avg_loss']:.2f}%")
+with kpi_col1:
+st.metric(label="💰 策略總報酬率", value=f"{res['total_return']:+.2f}%")
+with kpi_col2:
+st.metric(label="📊 總交易次數", value=f"{res['total_trades']} 次")
+with kpi_col3:
+st.metric(label="🎯 策略總勝率", value=f"{res['win_rate']:.1f}%")
+with kpi_col4:
+st.success(f"🟢 平均每次賺取：{res['avg_earn']:+.2f}%")
+with kpi_col5:
+st.error(f"🔴 平均每次虧損：{res['avg_loss']:.2f}%")
 
 with st.expander("📋 檢視詳細歷史進出場歷史明細"):
 for log in res['logs']: st.write(log)
@@ -338,12 +343,17 @@ res_v2 = None
 if res_v2 is not None:
 st.markdown("### 📊 v2 回測報告（已扣交易成本）")
 v1, v2, v3 = st.columns(3)
-with v1: st.metric(label="📉 最大回撤", value=f"{res_v2['max_drawdown_pct']:.2f}%")
-with v2: st.metric(label="📈 年化報酬", value=f"{res_v2['annualized_return_pct']:+.2f}%")
-with v3: st.metric(label="⚖️ 夏普值", value=f"{res_v2['sharpe_ratio']:.2f}")
+with v1:
+st.metric(label="📉 最大回撤", value=f"{res_v2['max_drawdown_pct']:.2f}%")
+with v2:
+st.metric(label="📈 年化報酬", value=f"{res_v2['annualized_return_pct']:+.2f}%")
+with v3:
+st.metric(label="⚖️ 夏普值", value=f"{res_v2['sharpe_ratio']:.2f}")
 v4, v5 = st.columns(2)
-with v4: st.metric(label="🛒 買進持有報酬", value=f"{res_v2['buy_and_hold_return_pct']:+.2f}%")
-with v5: st.metric(label="💰 v2 策略總報酬", value=f"{res_v2['total_return_pct']:+.2f}%")
+with v4:
+st.metric(label="🛒 買進持有報酬", value=f"{res_v2['buy_and_hold_return_pct']:+.2f}%")
+with v5:
+st.metric(label="💰 v2 策略總報酬", value=f"{res_v2['total_return_pct']:+.2f}%")
 st.info(
 f"樣本內（{res_v2['split_date']} 之前）：報酬 {res_v2['in_sample']['total_return_pct']:+.2f}%、"
 f"勝率 {res_v2['in_sample']['win_rate_pct']:.1f}%｜"
@@ -354,8 +364,10 @@ st.caption("回測結果為歷史模擬，不保證未來獲利；樣本外表�
 st.divider()
 
 m1, m2 = st.columns(2)
-with m1: st.metric(label="今日收盤價", value=f"${latest_day['Close']:.2f}", delta=f"{(latest_day['Close'] - prev_day['Close']):.2f}")
-with m2: st.markdown(f"**📍 今日 KD 狀態:** `K = {latest_day['K']:.1f}` | `D = {latest_day['D']:.1f}` (專屬買點門檻: {params['buy_kd']})")
+with m1:
+st.metric(label="今日收盤價", value=f"${latest_day['Close']:.2f}", delta=f"{(latest_day['Close'] - prev_day['Close']):.2f}")
+with m2:
+st.markdown(f"**📍 今日 KD 狀態:** `K = {latest_day['K']:.1f}` | `D = {latest_day['D']:.1f}` (專屬買點門檻: {params['buy_kd']})")
 
 # 股息日曆（歷史紀錄整理，不是下次除息日預測）
 div_dates = [d.strftime("%Y-%m-%d") for d in df.index[df["Dividends"] > 0]]
